@@ -4,6 +4,10 @@ A Chrome extension (Manifest V3) that reads the job posting you're looking at
 and tells you whether you can **actually take the role**  not how well your
 skills match. Install in chrome, No backend, no accounts, no analytics. 
 
+This is a personal project I build to quickly analyse the deal breakers of a job, so I can save time only reading and apply the jobs that fit for me. It turned out to be really helpful saving a lot of time and effort. I made this public because it could be help for others too.
+
+Currently, It is focus on remote job hunting only, but I will soon make it compatible for onsite jobs preferences as well.
+
 ## Supported job sites
 
 - **Greenhouse**  `boards.greenhouse.io`, `job-boards.greenhouse.io`,
