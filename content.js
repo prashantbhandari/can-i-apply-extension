@@ -1,0 +1,206 @@
+// content.js — button injection, adapter dispatch.
+//
+// Milestone 2: on a Greenhouse posting, inject one button. Clicking it
+// extracts the job text via the adapter and logs it to the console.
+// No API call, no modal yet.
+//
+// job-boards.greenhouse.io is React-hydrated. Two rules follow from that:
+//   1. Never insert into page content — it corrupts React hydration and
+//      the framework tears our node back out. Mount a fixed-position host
+//      as a direct child of <body>, outside any framework root.
+//   2. Inject only after load has settled, and re-mount via a
+//      MutationObserver if the page later replaces <body>.
+
+(function () {
+  'use strict';
+
+  var JFA = (self.JFA = self.JFA || {});
+  var ROOT_ID = 'jfa-root';
+  var BTN_ID = 'jfa-btn';
+  var MAX_REMOUNTS = 20;
+  var remounts = 0;
+  var observer = null;
+
+  function log() {
+    var args = ['%c[JFA]', 'color:#2563eb;font-weight:bold'].concat(
+      Array.prototype.slice.call(arguments)
+    );
+    console.log.apply(console, args);
+  }
+
+  // Force styles past hostile host-page CSS.
+  function style(node, map) {
+    Object.keys(map).forEach(function (k) {
+      node.style.setProperty(k, map[k], 'important');
+    });
+  }
+
+  function buildRoot(adapter) {
+    var root = document.createElement('div');
+    root.id = ROOT_ID;
+    style(root, {
+      position: 'fixed',
+      right: '20px',
+      bottom: '20px',
+      margin: '0',
+      padding: '0',
+      'z-index': '2147483647',
+    });
+
+    var btn = document.createElement('button');
+    btn.id = BTN_ID;
+    btn.type = 'button';
+    btn.textContent = 'Can I take this job?';
+    style(btn, {
+      all: 'unset',
+      'box-sizing': 'border-box',
+      display: 'inline-flex',
+      'align-items': 'center',
+      'white-space': 'nowrap',
+      font: '600 13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif',
+      color: '#ffffff',
+      background: '#2563eb',
+      padding: '10px 14px',
+      'border-radius': '8px',
+      cursor: 'pointer',
+      'box-shadow': '0 2px 10px rgba(0,0,0,.3)',
+    });
+    var run = handleClick(adapter, btn);
+    btn.addEventListener('click', function () { run(false); });
+
+    root.appendChild(btn);
+    return root;
+  }
+
+  function handleClick(adapter, btn) {
+    function run(bypassCache) {
+      var jobId = adapter.getJobId();
+      var jobText = adapter.getJobText();
+      log('analyze:', adapter.site, jobId, '| chars:', jobText.length, bypassCache ? '| bypass cache' : '');
+
+      // Open the modal in its loading state immediately — the API call
+      // takes several seconds and a button that seems inert gets clicked
+      // twice.
+      JFA.modal.open({ onReanalyse: function () { run(true); } });
+
+      if (jobText.length < 200) {
+        JFA.modal.renderError(
+          "Couldn't read this posting — the description didn't load, or the selectors missed it."
+        );
+        return;
+      }
+
+      btn.disabled = true;
+      chrome.runtime.sendMessage(
+        {
+          type: 'analyze',
+          payload: {
+            site: adapter.site,
+            jobId: jobId,
+            jobText: jobText,
+            bypassCache: !!bypassCache,
+          },
+        },
+        function (res) {
+          btn.disabled = false;
+
+          if (chrome.runtime.lastError) {
+            JFA.modal.renderError('Messaging error: ' + chrome.runtime.lastError.message);
+            return;
+          }
+          if (!res || !res.ok) {
+            JFA.modal.renderError((res && res.error) || 'Analysis failed.');
+            return;
+          }
+          if (res.analysis) {
+            JFA.modal.renderResult(res.analysis, { cached: !!res.cached, cachedAt: res.cachedAt });
+          } else {
+            JFA.modal.renderError('The model did not return valid JSON.', res.raw);
+          }
+        }
+      );
+    }
+    return run;
+  }
+
+  function mount(adapter) {
+    if (document.getElementById(ROOT_ID)) return;
+    (document.body || document.documentElement).appendChild(buildRoot(adapter));
+    log(
+      'button injected (floating) for ' + adapter.site,
+      '— frame:',
+      window.top === window ? 'top' : 'iframe'
+    );
+  }
+
+  // Re-mount if the page swaps out <body> (SPA navigation, full re-render).
+  function watch(adapter) {
+    if (observer || !document.body) return;
+    observer = new MutationObserver(function () {
+      if (document.getElementById(ROOT_ID)) return;
+      if (remounts++ >= MAX_REMOUNTS) {
+        observer.disconnect();
+        return;
+      }
+      mount(adapter);
+    });
+    observer.observe(document.body, { childList: true });
+  }
+
+  function start() {
+    var adapter = JFA.pickAdapter && JFA.pickAdapter(location.href);
+    if (!adapter) return; // generic fallback is a later milestone
+
+    var tries = 0;
+    (function attempt() {
+      // React-rendered boards may not have the description in the DOM yet.
+      if (adapter.getJobText().length < 200 && tries++ < 12) {
+        setTimeout(attempt, 400);
+        return;
+      }
+      mount(adapter);
+      watch(adapter);
+      watchNav();
+    })();
+  }
+
+  // LinkedIn (and other SPAs) change the URL via history.pushState without a
+  // navigation event. The floating button survives those re-renders, but if
+  // a route change does drop it, re-mount. Debounced ~300ms per SPEC.
+  function watchNav() {
+    if (watchNav.wired) return;
+    watchNav.wired = true;
+
+    var t = null;
+    var ping = function () {
+      clearTimeout(t);
+      t = setTimeout(function () {
+        if (document.getElementById(ROOT_ID)) return;
+        var adapter = JFA.pickAdapter && JFA.pickAdapter(location.href);
+        if (adapter) mount(adapter);
+      }, 300);
+    };
+
+    ['pushState', 'replaceState'].forEach(function (name) {
+      var orig = history[name];
+      if (typeof orig !== 'function') return;
+      history[name] = function () {
+        var r = orig.apply(this, arguments);
+        ping();
+        return r;
+      };
+    });
+    window.addEventListener('popstate', ping);
+  }
+
+  // Wait until hydration has settled before touching the DOM.
+  function boot() {
+    setTimeout(start, 600);
+  }
+
+  if (document.readyState === 'complete') {
+    boot();
+  } else {
+    window.addEventListener('load', boot, { once: true });
+  }
+})();

@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Job Fit Analyzer — Settings</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --ink: #1c2024;
+      --muted: #6b7280;
+      --line: #d8dde3;
+      --accent: #2563eb;
+      --accent-ink: #ffffff;
+      --ok: #15803d;
+      --warn: #b45309;
+      --err: #b91c1c;
+      --chip: #eef2f7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; padding: 28px 20px 120px; }
+    header h1 { margin: 0 0 4px; font-size: 22px; }
+    header p { margin: 0 0 20px; color: var(--muted); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 18px 18px 6px;
+      margin-bottom: 18px;
+    }
+    .card > h2 { margin: 0 0 14px; font-size: 16px; }
+
+    label { display: block; font-weight: 600; margin: 12px 0 4px; }
+    .hint { font-weight: 400; color: var(--muted); font-size: 12px; margin: 2px 0 0; }
+
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    textarea { min-height: 84px; resize: vertical; }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: var(--accent);
+    }
+
+    .row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 160px; }
+    .row.tight > * { flex: 0 0 auto; }
+
+    details {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      margin: 10px 0;
+      background: #fff;
+    }
+    details > summary {
+      cursor: pointer;
+      font-weight: 600;
+      padding: 10px 12px;
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker { display: none; }
+    details > summary::before { content: "▸ "; color: var(--muted); }
+    details[open] > summary::before { content: "▾ "; }
+    details > .body { padding: 4px 12px 14px; border-top: 1px solid var(--line); }
+
+    fieldset { border: 0; padding: 0; margin: 8px 0 0; }
+    .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
+    .checks label,
+    .toggle label { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; margin: 0; }
+    .checks input, .toggle input { width: auto; }
+    .toggle { margin-top: 8px; font-size: 13px; color: var(--muted); }
+
+    .taginput {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      padding: 6px;
+      background: #fff;
+    }
+    .taginput .chips { display: contents; }
+    .taginput .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--chip);
+      border-radius: 999px;
+      padding: 2px 6px 2px 10px;
+      font-size: 13px;
+    }
+    .taginput .chip button {
+      border: 0;
+      background: transparent;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      color: var(--muted);
+      padding: 0 2px;
+    }
+    .taginput input {
+      border: 0;
+      outline: 0;
+      flex: 1 0 120px;
+      padding: 4px;
+      min-width: 120px;
+    }
+
+    .repeat-row { display: flex; gap: 8px; margin: 8px 0; align-items: center; }
+    .repeat-row > input[type="text"] { flex: 1 1 auto; }
+    .repeat-row > select { flex: 0 0 170px; }
+
+    button {
+      font: inherit;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: #fff;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+    button.ghost { color: var(--muted); }
+    button:hover { filter: brightness(0.97); }
+
+    .meter { height: 8px; background: var(--chip); border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    .meter > i { display: block; height: 100%; background: var(--accent); width: 0%; transition: width .2s; }
+
+    .msg { border-radius: 8px; padding: 10px 12px; margin: 10px 0; font-size: 13px; display: none; }
+    .msg.show { display: block; }
+    .msg.err { background: #fef2f2; color: var(--err); border: 1px solid #fecaca; }
+    .msg.warn { background: #fffbeb; color: var(--warn); border: 1px solid #fde68a; }
+    .msg ul { margin: 4px 0 0; padding-left: 18px; }
+
+    .bar {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      background: var(--card);
+      border-top: 1px solid var(--line);
+      padding: 12px 20px;
+    }
+    .bar .wrap { padding: 0; display: flex; align-items: center; gap: 14px; }
+    #status { font-size: 13px; color: var(--muted); }
+    #status.ok { color: var(--ok); }
+    #status.err { color: var(--err); }
+    #test-status { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Job Fit Analyzer</h1>
+      <p>Can I actually take this job? Set up your model provider and your profile.</p>
+    </header>
+
+    <!-- ================= PROVIDER ================= -->
+    <section class="card">
+      <h2>Model provider</h2>
+
+      <label for="provider">Provider</label>
+      <select id="provider"></select>
+
+      <div id="openai-only" hidden>
+        <label for="preset">Preset</label>
+        <select id="preset"></select>
+        <p class="hint">Fills the base URL below. The field stays editable — any OpenAI-compatible endpoint works.</p>
+
+        <label for="baseUrl">Base URL</label>
+        <input type="text" id="baseUrl" placeholder="https://api.openai.com/v1" />
+      </div>
+
+      <label for="apiKey">API key</label>
+      <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="Stored only in chrome.storage.local on this machine" />
+
+      <label for="model">Model</label>
+      <input type="text" id="model" spellcheck="false" />
+      <p class="hint">Free text — model names change often. A sensible default is filled in per provider.</p>
+
+      <div style="margin:14px 0 4px;">
+        <button type="button" id="test">Test connection</button>
+        <span id="test-status"></span>
+      </div>
+    </section>
+
+    <!-- ================= PROFILE ================= -->
+    <section class="card">
+      <h2>Your profile</h2>
+
+      <label>Completeness <span id="completeness-pct">0%</span></label>
+      <div class="meter"><i id="completeness-bar"></i></div>
+
+      <div class="msg err" id="profile-errors"></div>
+      <div class="msg warn" id="profile-warnings"></div>
+
+      <!-- Experience & stack -->
+      <details open>
+        <summary>Experience &amp; stack</summary>
+        <div class="body">
+          <div class="row">
+            <div>
+              <label for="yearsExperience">Years of experience <span class="hint">required</span></label>
+              <input type="number" id="yearsExperience" min="0" max="60" step="1" />
+            </div>
+            <div>
+              <label for="seniority">Seniority</label>
+              <select id="seniority"></select>
+            </div>
+            <div>
+              <label for="education">Highest education</label>
+              <select id="education"></select>
+            </div>
+          </div>
+
+          <label for="targetRoles-in">Target role titles</label>
+          <div class="taginput" id="targetRoles" data-input="targetRoles-in">
+            <input id="targetRoles-in" type="text" placeholder="e.g. Backend Engineer — press Enter" />
+          </div>
+
+          <label for="primaryStack-in">Primary stack <span class="hint">required</span></label>
+          <div class="taginput" id="primaryStack" data-input="primaryStack-in">
+            <input id="primaryStack-in" type="text" placeholder="e.g. PHP, Laravel, MySQL — press Enter" />
+          </div>
+
+          <label for="secondaryTech-in">Secondary / familiar tech</label>
+          <div class="taginput" id="secondaryTech" data-input="secondaryTech-in">
+            <input id="secondaryTech-in" type="text" placeholder="e.g. Vue, Docker — press Enter" />
+          </div>
+        </div>
+      </details>
+
+      <!-- Location & work authorization -->
+      <details open>
+        <summary>Location &amp; work authorization</summary>
+        <div class="body">
+          <div class="row">
+            <div>
+              <label for="country">Country of residence <span class="hint">required</span></label>
+              <input type="text" id="country" list="country-list" placeholder="e.g. Nepal" />
+              <datalist id="country-list">
+                <option>Argentina</option><option>Australia</option><option>Austria</option>
+                <option>Bangladesh</option><option>Belgium</option><option>Brazil</option>
+                <option>Bulgaria</option><option>Canada</option><option>Chile</option>
+                <option>Colombia</option><option>Croatia</option><option>Czechia</option>
+                <option>Denmark</option><option>Egypt</option><option>Estonia</option>
+                <option>Finland</option><option>France</option><option>Georgia</option>
+                <option>Germany</option><option>Greece</option><option>Hungary</option>
+                <option>India</option><option>Indonesia</option><option>Ireland</option>
+                <option>Israel</option><option>Italy</option><option>Japan</option>
+                <option>Kenya</option><option>Latvia</option><option>Lithuania</option>
+                <option>Malaysia</option><option>Mexico</option><option>Nepal</option>
+                <option>Netherlands</option><option>New Zealand</option><option>Nigeria</option>
+                <option>Norway</option><option>Pakistan</option><option>Philippines</option>
+                <option>Poland</option><option>Portugal</option><option>Romania</option>
+                <option>Serbia</option><option>Singapore</option><option>Slovakia</option>
+                <option>Slovenia</option><option>South Africa</option><option>South Korea</option>
+                <option>Spain</option><option>Sri Lanka</option><option>Sweden</option>
+                <option>Switzerland</option><option>Thailand</option><option>Turkey</option>
+                <option>Ukraine</option><option>United Arab Emirates</option>
+                <option>United Kingdom</option><option>United States</option>
+                <option>Uruguay</option><option>Vietnam</option>
+              </datalist>
+            </div>
+            <div>
+              <label for="timezone">Timezone <span class="hint">required</span></label>
+              <input type="text" id="timezone" list="tz-list" placeholder="e.g. Asia/Kathmandu" />
+              <datalist id="tz-list">
+                <option>Africa/Cairo</option><option>Africa/Johannesburg</option><option>Africa/Lagos</option>
+                <option>America/Bogota</option><option>America/Chicago</option><option>America/Denver</option>
+                <option>America/Los_Angeles</option><option>America/Mexico_City</option><option>America/New_York</option>
+                <option>America/Sao_Paulo</option><option>America/Toronto</option>
+                <option>Asia/Bangkok</option><option>Asia/Dhaka</option><option>Asia/Dubai</option>
+                <option>Asia/Jakarta</option><option>Asia/Karachi</option><option>Asia/Kathmandu</option>
+                <option>Asia/Kolkata</option><option>Asia/Manila</option><option>Asia/Singapore</option>
+                <option>Asia/Tokyo</option>
+                <option>Australia/Brisbane</option><option>Australia/Melbourne</option><option>Australia/Sydney</option>
+                <option>Europe/Amsterdam</option><option>Europe/Berlin</option><option>Europe/Kyiv</option>
+                <option>Europe/Lisbon</option><option>Europe/London</option><option>Europe/Madrid</option>
+                <option>Europe/Paris</option><option>Europe/Warsaw</option>
+                <option>Pacific/Auckland</option><option>UTC</option>
+              </datalist>
+            </div>
+          </div>
+
+          <label for="citizenships-in">Citizenships</label>
+          <div class="taginput" id="citizenships" data-input="citizenships-in">
+            <input id="citizenships-in" type="text" placeholder="e.g. Nepal — press Enter" />
+          </div>
+
+          <label>How could you legally do this job? <span class="hint">required — tick every route that would work</span></label>
+          <fieldset class="checks" style="flex-direction:column; align-items:flex-start; gap:8px;">
+            <label><input type="checkbox" id="wa-remoteAnywhere" /> Fully remote, hired from anywhere</label>
+
+            <label><input type="checkbox" id="wa-remoteRegion" /> Remote within a specific region</label>
+            <div id="wa-remoteRegion-sub" hidden style="width:100%; padding-left:24px;">
+              <div class="taginput" id="remoteRegionList" data-input="remoteRegionList-in">
+                <input id="remoteRegionList-in" type="text" placeholder="Which regions? e.g. EU, UK — press Enter" />
+              </div>
+            </div>
+
+            <label><input type="checkbox" id="wa-sponsorRelocate" /> Company sponsors a visa and I relocate</label>
+
+            <label><input type="checkbox" id="wa-existingAuth" /> I already have work authorization</label>
+            <div id="wa-existingAuth-sub" hidden class="checks" style="width:100%; padding-left:24px;"></div>
+
+            <label><input type="checkbox" id="wa-relocateNoSponsor" /> I can relocate without sponsorship (existing right to live there)</label>
+          </fieldset>
+        </div>
+      </details>
+
+      <!-- Languages -->
+      <details>
+        <summary>Languages</summary>
+        <div class="body">
+          <p class="hint">Lets the analyser tell "fluent German required" from "German is a plus".</p>
+          <div id="languages"></div>
+          <button type="button" class="ghost" id="add-language">+ Add language</button>
+        </div>
+      </details>
+
+      <!-- Job preferences -->
+      <details>
+        <summary>Job preferences</summary>
+        <div class="body">
+          <label>Employment types accepted <span class="hint">required</span></label>
+          <fieldset class="checks" id="employmentTypes"></fieldset>
+          <div class="toggle"><label><input type="checkbox" id="employmentTypesHard" /> This is a hard requirement</label></div>
+
+          <label>Work arrangement <span class="hint">required</span></label>
+          <fieldset class="checks" id="workArrangement"></fieldset>
+          <div class="toggle"><label><input type="checkbox" id="workArrangementHard" /> This is a hard requirement</label></div>
+
+          <label for="remoteScope">Remote scope</label>
+          <select id="remoteScope"></select>
+
+          <label>Minimum compensation</label>
+          <div class="row tight">
+            <input type="number" id="minCompAmount" min="0" step="100" placeholder="amount" style="flex:1 1 120px;" />
+            <select id="minCompCurrency" style="flex:0 0 110px;"></select>
+            <select id="minCompPeriod" style="flex:0 0 110px;"></select>
+          </div>
+          <div class="toggle"><label><input type="checkbox" id="minCompHard" /> This is a hard requirement</label></div>
+
+          <label>Company size preference</label>
+          <fieldset class="checks" id="companySize"></fieldset>
+
+          <label for="industriesToAvoid-in">Industries to avoid</label>
+          <div class="taginput" id="industriesToAvoid" data-input="industriesToAvoid-in">
+            <input id="industriesToAvoid-in" type="text" placeholder="e.g. gambling, defence, crypto — press Enter" />
+          </div>
+          <div class="toggle"><label><input type="checkbox" id="industriesToAvoidHard" /> This is a hard requirement</label></div>
+
+          <label for="noticePeriod">Notice period</label>
+          <select id="noticePeriod"></select>
+        </div>
+      </details>
+
+      <!-- Custom dealbreakers -->
+      <details>
+        <summary>Custom dealbreakers</summary>
+        <div class="body">
+          <p class="hint">Free-text rules the form doesn't anticipate. Mark "hard" to make it block the verdict; leave it off to have it surface as a concern only.</p>
+          <div id="customDealbreakers"></div>
+          <button type="button" class="ghost" id="add-custom">+ Add rule</button>
+        </div>
+      </details>
+
+      <!-- Additional notes -->
+      <details>
+        <summary>Additional notes</summary>
+        <div class="body">
+          <p class="hint">The escape hatch — anything the structured fields can't express.</p>
+          <textarea id="additionalNotes"></textarea>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <div class="bar">
+    <div class="wrap">
+      <button type="button" class="primary" id="save">Save</button>
+      <span id="status" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+
+  <script src="profile.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
