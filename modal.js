@@ -14,7 +14,7 @@
   var JFA = (self.JFA = self.JFA || {});
   var HOST_ID = 'jfa-modal-host';
 
-  var state = { host: null, root: null, onReanalyse: null, keyHandler: null };
+  var state = { host: null, root: null, onReanalyse: null, onSave: null, keyHandler: null };
 
   function h(tag, cls, text) {
     var n = document.createElement(tag);
@@ -55,6 +55,38 @@
     });
   }
 
+  // "Save to web app" button; turns into a link to the saved analysis.
+  function saveControl() {
+    var wrap = h('span', 'jfa-save-wrap');
+    var btn = h('button', 'jfa-save', 'Save to web app');
+    btn.type = 'button';
+    var msg = h('span', 'jfa-save-msg');
+
+    btn.addEventListener('click', function () {
+      btn.disabled = true;
+      btn.textContent = 'Saving…';
+      msg.textContent = '';
+      state.onSave().then(function (res) {
+        if (res && res.ok) {
+          wrap.innerHTML = '';
+          var link = h('a', 'jfa-save-link', 'Saved — open in web app');
+          link.href = res.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          wrap.appendChild(link);
+        } else {
+          btn.disabled = false;
+          btn.textContent = 'Save to web app';
+          msg.textContent = (res && res.error) || 'Could not save.';
+        }
+      });
+    });
+
+    wrap.appendChild(btn);
+    wrap.appendChild(msg);
+    return wrap;
+  }
+
   function shell(bodyNode) {
     var backdrop = h('div', 'jfa-backdrop');
     var card = h('div', 'jfa-card');
@@ -69,6 +101,7 @@
     var re = h('a', 'jfa-reanalyse', 'Re-analyse');
     re.href = '#';
     footer.appendChild(re);
+    if (state.onSave) footer.appendChild(saveControl());
     footer.appendChild(h('button', 'jfa-close-btn', 'Close'));
     card.appendChild(footer);
 
@@ -98,6 +131,7 @@
   }
 
   function renderLoading() {
+    state.onSave = null;
     var body = h('div', 'jfa-loading');
     body.appendChild(h('div', 'jfa-spinner'));
     body.appendChild(h('p', null, 'Analysing this posting…'));
@@ -159,6 +193,7 @@
   function renderResult(a, meta) {
     a = a || {};
     meta = meta || {};
+    state.onSave = typeof meta.onSave === 'function' ? meta.onSave : null;
     var body = document.createElement('div');
 
     var verdict = ['apply', 'caution', 'skip'].indexOf(a.verdict) >= 0 ? a.verdict : 'caution';
@@ -244,6 +279,7 @@
   }
 
   function renderError(msg, raw) {
+    state.onSave = null;
     var body = h('div', 'jfa-error');
     body.appendChild(h('h3', null, 'Analysis failed'));
     body.appendChild(h('p', null, msg || 'Something went wrong.'));

@@ -72,6 +72,28 @@ chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
     return true; // async response
   }
 
+  if (msg.type === 'saveAnalysis') {
+    JFA.loadAll()
+      .then(function (cfg) {
+        var p = msg.payload || {};
+        return JFA.sync.saveAnalysis({
+          source_url: p.sourceUrl || null,
+          job_text: p.jobText,
+          result: p.analysis,
+          raw: p.raw || null,
+          provider: cfg.settings.provider,
+          model: cfg.settings.model,
+        });
+      })
+      .then(function (saved) {
+        sendResponse({ ok: true, url: saved.url, created: saved.created });
+      })
+      .catch(function (err) {
+        sendResponse({ ok: false, error: errStr(err) });
+      });
+    return true;
+  }
+
   if (msg.type === 'testConnection') {
     handleTest(msg.settings)
       .then(sendResponse)

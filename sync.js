@@ -194,5 +194,15 @@
     });
   }
 
-  JFA.sync = { getConfig: getConfig, saveConfig: saveConfig, run: run };
+  // Store a finished analysis in the web app. Resolves to { id, url, created }.
+  function saveAnalysis(payload) {
+    return getConfig().then(function (config) {
+      if (!config.enabled || !config.token) {
+        throw new Error('Turn on "Sync with web app" in the extension options first.');
+      }
+      return request(config, 'POST', 'analyses', payload);
+    });
+  }
+
+  JFA.sync = { getConfig: getConfig, saveConfig: saveConfig, run: run, saveAnalysis: saveAnalysis };
 })();

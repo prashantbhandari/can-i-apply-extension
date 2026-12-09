@@ -83,6 +83,38 @@
     }, btn);
   }
 
+  // Draw the result; offer "Save to web app" only when sync is switched on.
+  function showResult(res, input, jobText) {
+    var meta = { cached: !!res.cached, cachedAt: res.cachedAt };
+
+    chrome.storage.local
+      .get('syncConfig')
+      .then(function (raw) {
+        var sync = raw.syncConfig || {};
+        if (sync.enabled && sync.token) {
+          meta.onSave = function () {
+            return chrome.runtime
+              .sendMessage({
+                type: 'saveAnalysis',
+                payload: {
+                  sourceUrl: location.href.split('#')[0],
+                  jobText: jobText,
+                  analysis: res.analysis,
+                  raw: res.raw,
+                },
+              })
+              .catch(function (err) {
+                return { ok: false, error: err && err.message ? err.message : String(err) };
+              });
+          };
+        }
+      })
+      .catch(function () {})
+      .then(function () {
+        JFA.modal.renderResult(res.analysis, meta);
+      });
+  }
+
   // Returns run(bypassCache). `read` supplies { site, jobId, jobText }; btn
   // (optional) is disabled while the request is in flight.
   function analyser(read, btn) {
@@ -135,7 +167,7 @@
               return;
             }
             if (res.analysis) {
-              JFA.modal.renderResult(res.analysis, { cached: !!res.cached, cachedAt: res.cachedAt });
+              showResult(res, input, jobText);
             } else {
               JFA.modal.renderError('The model did not return valid JSON.', res.raw);
             }
