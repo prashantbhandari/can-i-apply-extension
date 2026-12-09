@@ -201,6 +201,32 @@
       </div>
     </section>
 
+    <!-- ================= SYNC ================= -->
+    <section class="card">
+      <h2>Sync with web app</h2>
+      <p class="hint">Optional. Keeps your profile and model settings identical to the Can I Apply web app running on this machine. Your API key is never synced. Leave off to use the extension on its own.</p>
+
+      <div class="toggle"><label><input type="checkbox" id="syncEnabled" /> Sync with the web app</label></div>
+
+      <div id="sync-fields" hidden>
+        <label for="syncUrl">Web app URL</label>
+        <input type="text" id="syncUrl" spellcheck="false" placeholder="http://localhost:8080" />
+
+        <label for="syncToken">Sync token</label>
+        <input type="password" id="syncToken" autocomplete="off" spellcheck="false" placeholder="The SYNC_TOKEN value from the web app's .env" />
+
+        <div style="margin:14px 0 4px;">
+          <button type="button" id="sync-now">Sync now</button>
+          <span id="sync-status"></span>
+        </div>
+        <div id="sync-conflict" hidden style="margin:8px 0 12px;">
+          <span class="hint">Both sides changed. Which copy should win?</span>
+          <button type="button" id="sync-use-web">Use the web app's</button>
+          <button type="button" id="sync-use-extension">Use this extension's</button>
+        </div>
+      </div>
+    </section>
+
     <!-- ================= PROFILE ================= -->
     <section class="card">
       <h2>Your profile</h2>
@@ -409,6 +435,7 @@
   </div>
 
   <script src="profile.js"></script>
+  <script src="sync.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

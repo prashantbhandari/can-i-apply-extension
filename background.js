@@ -4,7 +4,7 @@
 // build the prompt, call ONE provider (Anthropic), log the raw JSON and
 // the parsed analysis to the console, and return them. No modal yet.
 
-importScripts('profile.js', 'providers.js', 'prompt.js', 'cache.js');
+importScripts('profile.js', 'sync.js', 'providers.js', 'prompt.js', 'cache.js');
 
 var JFA = self.JFA;
 
@@ -100,7 +100,8 @@ function handleAnalyze(payload) {
   var jobId = payload.jobId || '';
   var canCache = !!(site && jobId && jobId !== 'unknown');
 
-  return JFA.loadAll().then(function (cfg) {
+  // Pick up any web-app edits first (no-op unless sync is on; never throws).
+  return JFA.sync.run().then(JFA.loadAll).then(function (cfg) {
     var settings = cfg.settings;
     var profile = cfg.profile;
 

@@ -420,15 +420,17 @@
   function onSave() {
     var settings = collectSettings();
     var profile = collectProfile();
-    Promise.all([JFA.saveSettings(settings), JFA.saveProfile(profile)])
-      .then(function () {
+    Promise.all([JFA.saveSettings(settings), JFA.saveProfile(profile), JFA.sync.saveConfig(collectSyncConfig())])
+      .then(function () { return runSync(); })
+      .then(function (synced) {
         var v = JFA.validateProfile(profile);
         var status = $('#status');
+        var syncNote = synced && synced.status === 'ok' ? ' Synced with the web app.' : '';
         if (v.ok) {
-          status.textContent = 'Saved.';
+          status.textContent = 'Saved.' + syncNote;
           status.className = 'ok';
         } else {
-          status.textContent = 'Saved — but ' + v.errors.length + ' required field(s) still missing.';
+          status.textContent = 'Saved — but ' + v.errors.length + ' required field(s) still missing.' + syncNote;
           status.className = 'err';
         }
         recompute();
@@ -439,6 +441,74 @@
         status.textContent = 'Save failed: ' + (err && err.message ? err.message : String(err));
         status.className = 'err';
       });
+  }
+
+  // -------------------------------------------------------------------------
+  // Sync with the web app
+  // -------------------------------------------------------------------------
+
+  function collectSyncConfig() {
+    return {
+      enabled: $('#syncEnabled').checked,
+      baseUrl: $('#syncUrl').value,
+      token: $('#syncToken').value,
+    };
+  }
+
+  function populateSyncConfig(c) {
+    $('#syncEnabled').checked = c.enabled;
+    $('#syncUrl').value = c.baseUrl;
+    $('#syncToken').value = c.token;
+    $('#sync-fields').hidden = !c.enabled;
+  }
+
+  // Run a sync, show the outcome, and refill the form if anything was
+  // pulled in from the web app. Resolves to the sync result.
+  function runSync(opts) {
+    var out = $('#sync-status');
+    return JFA.sync.run(opts).then(function (result) {
+      $('#sync-conflict').hidden = result.status !== 'conflict';
+      if (result.status === 'off') {
+        out.textContent = '';
+      } else if (result.status === 'error') {
+        out.textContent = '✗ ' + result.error;
+        out.style.color = 'var(--err)';
+      } else if (result.status === 'conflict') {
+        out.textContent = '! Out of step with the web app.';
+        out.style.color = 'var(--err)';
+      } else {
+        out.textContent = '✓ In step with the web app.';
+        out.style.color = 'var(--ok)';
+      }
+
+      var pulled = result.results && (result.results.profile === 'pulled' || result.results.settings === 'pulled');
+      if (!pulled) return result;
+      return JFA.loadAll().then(function (data) {
+        populateSettings(data.settings);
+        populateProfile(data.profile);
+        recompute();
+        return result;
+      });
+    });
+  }
+
+  function onSyncNow() {
+    var out = $('#sync-status');
+    out.textContent = 'Syncing…';
+    out.style.color = '';
+    JFA.sync.saveConfig(collectSyncConfig()).then(function () { return runSync(); });
+  }
+
+  function onSyncResolve(prefer) {
+    var out = $('#sync-status');
+    out.textContent = 'Syncing…';
+    out.style.color = '';
+    // Settle the conflict from what's stored, so save the form first when
+    // this extension's copy is the one that should win.
+    var ready = prefer === 'extension'
+      ? Promise.all([JFA.saveSettings(collectSettings()), JFA.saveProfile(collectProfile())])
+      : Promise.resolve();
+    ready.then(function () { return runSync({ prefer: prefer }); });
   }
 
   function onTest() {
@@ -468,7 +538,19 @@
 
   function init() {
     buildForm();
-    JFA.loadAll().then(function (data) {
+    $('#syncEnabled').addEventListener('change', function (e) {
+      $('#sync-fields').hidden = !e.target.checked;
+    });
+    $('#sync-now').addEventListener('click', onSyncNow);
+    $('#sync-use-web').addEventListener('click', function () { onSyncResolve('web'); });
+    $('#sync-use-extension').addEventListener('click', function () { onSyncResolve('extension'); });
+
+    JFA.sync.getConfig().then(function (config) {
+      populateSyncConfig(config);
+      return runSync();
+    }).then(function () {
+      return JFA.loadAll();
+    }).then(function (data) {
       populateSettings(data.settings);
       populateProfile(data.profile);
       recompute();
