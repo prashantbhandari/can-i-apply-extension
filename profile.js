@@ -15,6 +15,7 @@
   // ---------------------------------------------------------------------------
 
   var STORAGE_KEYS = { settings: 'settings', profile: 'profile' };
+  var SYNC_META_KEY = 'syncMeta';
 
   // ---------------------------------------------------------------------------
   // Providers (metadata only — request/response adapters come later in
@@ -269,16 +270,32 @@
       });
   }
 
-  function saveSettings(settings) {
-    var obj = {};
-    obj[STORAGE_KEYS.settings] = mergeSettings(settings);
-    return chrome.storage.local.set(obj);
+  // Records that `name` was edited here since the last sync with the web
+  // app (see sync.js). Writes made by the sync itself pass { fromSync: true }.
+  function markDirty(name) {
+    return chrome.storage.local.get(SYNC_META_KEY).then(function (raw) {
+      var meta = raw[SYNC_META_KEY] || {};
+      meta[name] = Object.assign({}, meta[name], { dirty: true });
+      var obj = {};
+      obj[SYNC_META_KEY] = meta;
+      return chrome.storage.local.set(obj);
+    });
   }
 
-  function saveProfile(profile) {
+  function saveSettings(settings, opts) {
+    var obj = {};
+    obj[STORAGE_KEYS.settings] = mergeSettings(settings);
+    return chrome.storage.local.set(obj).then(function () {
+      return opts && opts.fromSync ? undefined : markDirty('settings');
+    });
+  }
+
+  function saveProfile(profile, opts) {
     var obj = {};
     obj[STORAGE_KEYS.profile] = mergeProfile(profile);
-    return chrome.storage.local.set(obj);
+    return chrome.storage.local.set(obj).then(function () {
+      return opts && opts.fromSync ? undefined : markDirty('profile');
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -286,6 +303,7 @@
   // ---------------------------------------------------------------------------
 
   JFA.STORAGE_KEYS = STORAGE_KEYS;
+  JFA.SYNC_META_KEY = SYNC_META_KEY;
   JFA.PROVIDERS = PROVIDERS;
   JFA.OPENAI_PRESETS = OPENAI_PRESETS;
   JFA.SETTINGS_DEFAULTS = SETTINGS_DEFAULTS;

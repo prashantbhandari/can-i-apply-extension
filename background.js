@@ -4,13 +4,52 @@
 // build the prompt, call ONE provider (Anthropic), log the raw JSON and
 // the parsed analysis to the console, and return them. No modal yet.
 
-importScripts('profile.js', 'providers.js', 'prompt.js', 'cache.js');
+importScripts('profile.js', 'sync.js', 'providers.js', 'prompt.js', 'cache.js');
 
 var JFA = self.JFA;
+
+var MENU_ID = 'jfa-analyze';
+var CONTENT_FILES = ['adapters.js', 'modal.css.js', 'modal.js', 'content.js'];
 
 chrome.runtime.onInstalled.addListener(function () {
   console.log('[JFA] installed / updated');
   JFA.cache.prune();
+
+  // Right-click entry, so any job page works even where no button is injected.
+  chrome.contextMenus.removeAll(function () {
+    chrome.contextMenus.create({
+      id: MENU_ID,
+      title: 'Can I take this job?',
+      contexts: ['page', 'selection'],
+    });
+  });
+});
+
+// The content script is only declared for a few job sites; anywhere else it
+// is injected on demand the first time the menu entry is used.
+function ensureContentScript(tabId) {
+  return chrome.tabs
+    .sendMessage(tabId, { type: 'ping' }, { frameId: 0 })
+    .catch(function () {
+      return chrome.scripting.executeScript({ target: { tabId: tabId }, files: CONTENT_FILES });
+    });
+}
+
+chrome.contextMenus.onClicked.addListener(function (info, tab) {
+  if (info.menuItemId !== MENU_ID || !tab || tab.id == null) return;
+
+  ensureContentScript(tab.id)
+    .then(function () {
+      return chrome.tabs.sendMessage(
+        tab.id,
+        { type: 'contextAnalyze', selectionText: info.selectionText || '' },
+        { frameId: 0 }
+      );
+    })
+    .catch(function (err) {
+      // chrome:// pages, the Web Store and the like can't be scripted.
+      console.warn('[JFA] could not analyse this page:', errStr(err));
+    });
 });
 
 chrome.runtime.onStartup.addListener(function () {
@@ -31,6 +70,28 @@ chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
         sendResponse({ ok: false, error: errStr(err) });
       });
     return true; // async response
+  }
+
+  if (msg.type === 'saveAnalysis') {
+    JFA.loadAll()
+      .then(function (cfg) {
+        var p = msg.payload || {};
+        return JFA.sync.saveAnalysis({
+          source_url: p.sourceUrl || null,
+          job_text: p.jobText,
+          result: p.analysis,
+          raw: p.raw || null,
+          provider: cfg.settings.provider,
+          model: cfg.settings.model,
+        });
+      })
+      .then(function (saved) {
+        sendResponse({ ok: true, url: saved.url, created: saved.created });
+      })
+      .catch(function (err) {
+        sendResponse({ ok: false, error: errStr(err) });
+      });
+    return true;
   }
 
   if (msg.type === 'testConnection') {
@@ -100,7 +161,8 @@ function handleAnalyze(payload) {
   var jobId = payload.jobId || '';
   var canCache = !!(site && jobId && jobId !== 'unknown');
 
-  return JFA.loadAll().then(function (cfg) {
+  // Pick up any web-app edits first (no-op unless sync is on; never throws).
+  return JFA.sync.run().then(JFA.loadAll).then(function (cfg) {
     var settings = cfg.settings;
     var profile = cfg.profile;
 

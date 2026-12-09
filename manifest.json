@@ -3,7 +3,7 @@
   "name": "Job Fit Analyzer",
   "version": "0.1.0",
   "description": "Analyses whether you can actually take a job — location, sponsorship, timezone, employment type — not how well your skills match.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "contextMenus", "scripting"],
   "host_permissions": [
     "https://api.anthropic.com/*",
     "https://generativelanguage.googleapis.com/*",

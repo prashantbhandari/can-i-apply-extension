@@ -15,6 +15,11 @@
   'use strict';
 
   var JFA = (self.JFA = self.JFA || {});
+  // The script can be injected on demand (right-click menu) into a page that
+  // already has it; don't wire everything up twice.
+  if (JFA.contentLoaded) return;
+  JFA.contentLoaded = true;
+
   var ROOT_ID = 'jfa-root';
   var BTN_ID = 'jfa-btn';
   var MAX_REMOUNTS = 20;
@@ -73,10 +78,51 @@
   }
 
   function handleClick(adapter, btn) {
+    return analyser(function () {
+      return { site: adapter.site, jobId: adapter.getJobId(), jobText: adapter.getJobText() };
+    }, btn);
+  }
+
+  // Draw the result; offer "Save to web app" only when sync is switched on.
+  function showResult(res, input, jobText) {
+    var meta = { cached: !!res.cached, cachedAt: res.cachedAt };
+
+    chrome.storage.local
+      .get('syncConfig')
+      .then(function (raw) {
+        var sync = raw.syncConfig || {};
+        if (sync.enabled && sync.token) {
+          meta.onSave = function () {
+            return chrome.runtime
+              .sendMessage({
+                type: 'saveAnalysis',
+                payload: {
+                  sourceUrl: location.href.split('#')[0],
+                  jobText: jobText,
+                  analysis: res.analysis,
+                  raw: res.raw,
+                },
+              })
+              .catch(function (err) {
+                return { ok: false, error: err && err.message ? err.message : String(err) };
+              });
+          };
+        }
+      })
+      .catch(function () {})
+      .then(function () {
+        JFA.modal.renderResult(res.analysis, meta);
+      });
+  }
+
+  // Returns run(bypassCache). `read` supplies { site, jobId, jobText }; btn
+  // (optional) is disabled while the request is in flight.
+  function analyser(read, btn) {
     function run(bypassCache) {
-      var jobId = adapter.getJobId();
-      var jobText = adapter.getJobText();
-      log('analyze:', adapter.site, jobId, '| chars:', jobText.length, bypassCache ? '| bypass cache' : '');
+      var input = read();
+      var jobId = input.jobId;
+      var jobText = input.jobText;
+      log('analyze:', input.site, jobId, '| chars:', jobText.length, bypassCache ? '| bypass cache' : '');
 
       // Open the modal in its loading state immediately — the API call
       // takes several seconds and a button that seems inert gets clicked
@@ -90,38 +136,100 @@
         return;
       }
 
-      btn.disabled = true;
-      chrome.runtime.sendMessage(
-        {
-          type: 'analyze',
-          payload: {
-            site: adapter.site,
-            jobId: jobId,
-            jobText: jobText,
-            bypassCache: !!bypassCache,
-          },
-        },
-        function (res) {
-          btn.disabled = false;
+      // After the extension is reloaded or updated, a page that was already
+      // open keeps this orphaned script, and chrome.runtime throws.
+      if (!chrome.runtime || !chrome.runtime.id) {
+        JFA.modal.renderError('The extension was updated or reloaded. Refresh this page and try again.');
+        return;
+      }
 
-          if (chrome.runtime.lastError) {
-            JFA.modal.renderError('Messaging error: ' + chrome.runtime.lastError.message);
-            return;
+      if (btn) btn.disabled = true;
+      try {
+        chrome.runtime.sendMessage(
+          {
+            type: 'analyze',
+            payload: {
+              site: input.site,
+              jobId: jobId,
+              jobText: jobText,
+              bypassCache: !!bypassCache,
+            },
+          },
+          function (res) {
+            if (btn) btn.disabled = false;
+
+            if (chrome.runtime.lastError) {
+              JFA.modal.renderError('Messaging error: ' + chrome.runtime.lastError.message);
+              return;
+            }
+            if (!res || !res.ok) {
+              JFA.modal.renderError((res && res.error) || 'Analysis failed.');
+              return;
+            }
+            if (res.analysis) {
+              showResult(res, input, jobText);
+            } else {
+              JFA.modal.renderError('The model did not return valid JSON.', res.raw);
+            }
           }
-          if (!res || !res.ok) {
-            JFA.modal.renderError((res && res.error) || 'Analysis failed.');
-            return;
-          }
-          if (res.analysis) {
-            JFA.modal.renderResult(res.analysis, { cached: !!res.cached, cachedAt: res.cachedAt });
-          } else {
-            JFA.modal.renderError('The model did not return valid JSON.', res.raw);
-          }
-        }
-      );
+        );
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        JFA.modal.renderError(
+          /context invalidated/i.test(String(err && err.message))
+            ? 'The extension was updated or reloaded. Refresh this page and try again.'
+            : 'Messaging error: ' + (err && err.message ? err.message : String(err))
+        );
+      }
     }
     return run;
   }
+
+  // ---------------------------------------------------------------------
+  // Right-click analysis — works on any page, with or without an adapter.
+  // ---------------------------------------------------------------------
+
+  var MAX_PAGE_CHARS = 25000;
+
+  // The user's highlighted text if it is long enough to be a posting, else
+  // the site adapter's text, else the page's main content.
+  function readForContextMenu(selectionText) {
+    var selection = (selectionText || '').trim();
+    if (selection.length >= 200) {
+      return { site: location.hostname, jobId: 'unknown', jobText: selection };
+    }
+
+    var adapter = JFA.pickAdapter && JFA.pickAdapter(location.href);
+    if (adapter && adapter.getJobText().length >= 200) {
+      return { site: adapter.site, jobId: adapter.getJobId(), jobText: adapter.getJobText() };
+    }
+
+    var root = document.querySelector('main, [role="main"], article') || document.body;
+    var text = ((root && root.innerText) || '').trim();
+    if (text.length < 200 && document.body) text = document.body.innerText.trim();
+
+    return {
+      site: location.hostname,
+      jobId: location.href.split('#')[0],
+      jobText: (document.title + '\n\n' + text).slice(0, MAX_PAGE_CHARS),
+    };
+  }
+
+  chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
+    if (!msg) return false;
+
+    if (msg.type === 'ping') {
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    if (msg.type === 'contextAnalyze') {
+      var input = readForContextMenu(msg.selectionText);
+      analyser(function () { return input; }, null)(false);
+      sendResponse({ ok: true });
+    }
+    return false;
+  });
 
   function mount(adapter) {
     if (document.getElementById(ROOT_ID)) return;
