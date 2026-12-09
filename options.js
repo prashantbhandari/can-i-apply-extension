@@ -181,7 +181,7 @@
     });
 
     // Tag inputs
-    ['targetRoles', 'primaryStack', 'secondaryTech', 'citizenships', 'remoteRegionList', 'industriesToAvoid'].forEach(makeTagInput);
+    ['targetRoles', 'primaryStack', 'secondaryTech', 'citizenships', 'remoteRegionList', 'onsiteLocalList', 'industriesToAvoid'].forEach(makeTagInput);
 
     // Work auth: existing-authorization sublist
     buildChecks($('#wa-existingAuth-sub'), ENUMS.existingAuth);
@@ -204,6 +204,9 @@
 
     $('#wa-remoteRegion').addEventListener('change', function (e) {
       $('#wa-remoteRegion-sub').hidden = !e.target.checked;
+    });
+    $('#wa-onsiteLocal').addEventListener('change', function (e) {
+      $('#wa-onsiteLocal-sub').hidden = !e.target.checked;
     });
     $('#wa-existingAuth').addEventListener('change', function (e) {
       $('#wa-existingAuth-sub').hidden = !e.target.checked;
@@ -278,6 +281,9 @@
     $('#wa-remoteRegion').checked = wa.remoteRegion;
     $('#wa-remoteRegion-sub').hidden = !wa.remoteRegion;
     tagInputs.remoteRegionList.set(wa.remoteRegionList);
+    $('#wa-onsiteLocal').checked = wa.onsiteLocal;
+    $('#wa-onsiteLocal-sub').hidden = !wa.onsiteLocal;
+    tagInputs.onsiteLocalList.set(wa.onsiteLocalList);
     $('#wa-sponsorRelocate').checked = wa.sponsorRelocate;
     $('#wa-existingAuth').checked = wa.existingAuth;
     $('#wa-existingAuth-sub').hidden = !wa.existingAuth;
@@ -347,6 +353,8 @@
           remoteAnywhere: $('#wa-remoteAnywhere').checked,
           remoteRegion: $('#wa-remoteRegion').checked,
           remoteRegionList: tagInputs.remoteRegionList.get(),
+          onsiteLocal: $('#wa-onsiteLocal').checked,
+          onsiteLocalList: tagInputs.onsiteLocalList.get(),
           sponsorRelocate: $('#wa-sponsorRelocate').checked,
           existingAuth: $('#wa-existingAuth').checked,
           existingAuthList: getChecks($('#wa-existingAuth-sub')),

@@ -340,6 +340,14 @@
               : 'YES (regions unspecified)')
           : 'NO')
     );
+    out.push(
+      '- On-site or hybrid in a specific location: ' +
+        (wa.onsiteLocal
+          ? (wa.onsiteLocalList && wa.onsiteLocalList.length
+              ? wa.onsiteLocalList.join(', ')
+              : 'YES (locations unspecified)')
+          : 'NO')
+    );
     out.push('- Visa sponsorship + relocation: ' + (wa.sponsorRelocate ? 'YES' : 'NO'));
     out.push(
       '- Existing work authorization: ' +
@@ -361,6 +369,14 @@
           (wa.remoteRegionList && wa.remoteRegionList.length
             ? wa.remoteRegionList.join(' / ')
             : 'a specific region')
+      );
+    }
+    if (wa.onsiteLocal) {
+      yes.push(
+        'an on-site or hybrid role in ' +
+          (wa.onsiteLocalList && wa.onsiteLocalList.length
+            ? wa.onsiteLocalList.join(' / ')
+            : 'a specific location')
       );
     }
     if (wa.sponsorRelocate) yes.push('a role that sponsors a visa and relocates the candidate');

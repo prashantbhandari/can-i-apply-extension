@@ -119,6 +119,8 @@
           remoteAnywhere: false,
           remoteRegion: false,
           remoteRegionList: [],
+          onsiteLocal: false,
+          onsiteLocalList: [],
           sponsorRelocate: false,
           existingAuth: false,
           existingAuthList: [],
@@ -189,6 +191,7 @@
     return !!(
       wa.remoteAnywhere ||
       wa.remoteRegion ||
+      wa.onsiteLocal ||
       wa.sponsorRelocate ||
       wa.existingAuth ||
       wa.relocateNoSponsor
