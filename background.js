@@ -8,9 +8,48 @@ importScripts('profile.js', 'sync.js', 'providers.js', 'prompt.js', 'cache.js');
 
 var JFA = self.JFA;
 
+var MENU_ID = 'jfa-analyze';
+var CONTENT_FILES = ['adapters.js', 'modal.css.js', 'modal.js', 'content.js'];
+
 chrome.runtime.onInstalled.addListener(function () {
   console.log('[JFA] installed / updated');
   JFA.cache.prune();
+
+  // Right-click entry, so any job page works even where no button is injected.
+  chrome.contextMenus.removeAll(function () {
+    chrome.contextMenus.create({
+      id: MENU_ID,
+      title: 'Can I take this job?',
+      contexts: ['page', 'selection'],
+    });
+  });
+});
+
+// The content script is only declared for a few job sites; anywhere else it
+// is injected on demand the first time the menu entry is used.
+function ensureContentScript(tabId) {
+  return chrome.tabs
+    .sendMessage(tabId, { type: 'ping' }, { frameId: 0 })
+    .catch(function () {
+      return chrome.scripting.executeScript({ target: { tabId: tabId }, files: CONTENT_FILES });
+    });
+}
+
+chrome.contextMenus.onClicked.addListener(function (info, tab) {
+  if (info.menuItemId !== MENU_ID || !tab || tab.id == null) return;
+
+  ensureContentScript(tab.id)
+    .then(function () {
+      return chrome.tabs.sendMessage(
+        tab.id,
+        { type: 'contextAnalyze', selectionText: info.selectionText || '' },
+        { frameId: 0 }
+      );
+    })
+    .catch(function (err) {
+      // chrome:// pages, the Web Store and the like can't be scripted.
+      console.warn('[JFA] could not analyse this page:', errStr(err));
+    });
 });
 
 chrome.runtime.onStartup.addListener(function () {
