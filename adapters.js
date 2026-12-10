@@ -446,6 +446,70 @@
     },
   };
 
+  // ---- Indeed ----------------------------------------------------------------
+  // indeed.<tld> — /viewjob?jk=<id>, or the search page (?vjk=<id>) with the
+  // selected job in a side pane. The description sits in #jobDescriptionText.
+
+  var indeed = {
+    site: 'indeed',
+    label: 'Indeed',
+
+    match: function (url) {
+      try {
+        var u = new URL(url);
+        if (!/(?:^|\.)indeed\.[a-z.]+$/i.test(u.hostname)) return false;
+        if (/\/viewjob/.test(u.pathname)) return true;
+        if (u.searchParams.get('jk') || u.searchParams.get('vjk')) return true;
+        return !!document.querySelector('#jobDescriptionText');
+      } catch (e) {
+        return false;
+      }
+    },
+
+    getJobId: function () {
+      try {
+        var u = new URL(location.href);
+        return u.searchParams.get('jk') || u.searchParams.get('vjk') || 'unknown';
+      } catch (e) {
+        return 'unknown';
+      }
+    },
+
+    getJobText: function () {
+      var body = textFrom(
+        firstMatch(['#jobDescriptionText', '[class*="jobsearch-JobComponent-description"]'])
+      );
+      if (!body) return '';
+
+      var title = textFrom(
+        firstMatch([
+          '[data-testid="jobsearch-JobInfoHeader-title"]',
+          'h1[class*="JobInfoHeader-title"]',
+          '.jobsearch-JobInfoHeader-title',
+          'h1',
+        ])
+      ).replace(/\s*-\s*job post\s*$/i, '');
+      var company = textFrom(
+        firstMatch(['[data-testid="inlineHeader-companyName"]', '[data-company-name="true"]'])
+      );
+      var loc = textFrom(
+        firstMatch([
+          '[data-testid="inlineHeader-companyLocation"]',
+          '[data-testid="job-location"]',
+        ])
+      );
+      var details = textFrom(
+        firstMatch(['#jobDetailsSection', '[data-testid="jobsearch-JobInfoHeader-salary"]'])
+      );
+
+      return [title, company, loc, details, body].filter(Boolean).join('\n\n').slice(0, 15000);
+    },
+
+    getButtonAnchor: function () {
+      return null;
+    },
+  };
+
   // ---- Generic job-description finder --------------------------------------
   // Used by the right-click path on sites without an adapter. Returns just
   // the posting (title + description), or '' if nothing credible is found.
@@ -483,6 +547,7 @@
   }
 
   var GENERIC_DESCRIPTION_SELECTORS = [
+    '#jobDescriptionText',
     '[itemprop="description"]',
     '[class*="job-description" i]',
     '[class*="jobdescription" i]',
@@ -524,7 +589,7 @@
 
   // ---- registry ------------------------------------------------------------
 
-  JFA.adapters = [greenhouse, workable, linkedin, seek];
+  JFA.adapters = [greenhouse, workable, linkedin, seek, indeed];
 
   JFA.pickAdapter = function (url) {
     for (var i = 0; i < JFA.adapters.length; i++) {
