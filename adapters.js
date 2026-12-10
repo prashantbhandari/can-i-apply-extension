@@ -238,6 +238,40 @@
     }
   }
 
+  // Class names on LinkedIn's newer layouts are obfuscated, so anchor on
+  // the visible "About the job" heading instead and cut at the next section.
+  function linkedinAnchoredText() {
+    var heading = null;
+    var nodes = document.querySelectorAll('h1,h2,h3,h4,p,span,div');
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.children.length === 0 && /^about the job$/i.test((n.textContent || '').trim())) {
+        heading = n;
+        break;
+      }
+    }
+    if (!heading) return '';
+
+    var box = heading;
+    while (box.parentElement && textFrom(box).length < 600 && box.parentElement !== document.body) {
+      box = box.parentElement;
+    }
+    var full = textFrom(box);
+    var at = full.search(/about the job/i);
+    if (at === -1) return '';
+
+    var rest = full.slice(at).replace(/^about the job\s*/i, '');
+    var end = rest.search(/\n\s*(?:…\s*more|Show more|Unlock hiring insights|About the company|Reactivate Premium|Set alert for similar jobs)/i);
+    var body = (end === -1 ? rest : rest.slice(0, end)).trim();
+
+    var head = full.slice(0, at);
+    var cut = head.search(/Your profile and resume|Show match details|Get personalized tips|Reactivate Premium/i);
+    if (cut !== -1) head = head.slice(0, cut);
+    head = head.trim().slice(-400);
+
+    return [head, body].filter(Boolean).join('\n\n');
+  }
+
   var linkedin = {
     site: 'linkedin',
     label: 'LinkedIn',
@@ -295,6 +329,9 @@
           '.top-card-layout__second-subline',
         ])
       );
+
+      var anchored = linkedinAnchoredText();
+      if (anchored.length >= 200) return anchored.slice(0, 15000);
 
       var bodySelectors = [
         '#job-details',
@@ -407,6 +444,82 @@
     getButtonAnchor: function () {
       return null; // float — Seek is React-rendered
     },
+  };
+
+  // ---- Generic job-description finder --------------------------------------
+  // Used by the right-click path on sites without an adapter. Returns just
+  // the posting (title + description), or '' if nothing credible is found.
+
+  function htmlToText(html) {
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    // innerText needs layout; textContent keeps block breaks only if we add them.
+    Array.prototype.forEach.call(tmp.querySelectorAll('br,p,div,li,h1,h2,h3,h4,h5,h6'), function (el) {
+      el.insertAdjacentText('afterend', '\n');
+    });
+    return textFrom({ textContent: tmp.textContent });
+  }
+
+  function findJobPostingJsonLd() {
+    var scripts = document.querySelectorAll('script[type="application/ld+json"]');
+    for (var i = 0; i < scripts.length; i++) {
+      var data;
+      try {
+        data = JSON.parse(scripts[i].textContent);
+      } catch (e) {
+        continue;
+      }
+      var stack = Array.isArray(data) ? data.slice() : [data];
+      while (stack.length) {
+        var node = stack.shift();
+        if (!node || typeof node !== 'object') continue;
+        if (node['@graph']) stack = stack.concat(node['@graph']);
+        var type = node['@type'];
+        var isJob = Array.isArray(type) ? type.indexOf('JobPosting') !== -1 : type === 'JobPosting';
+        if (isJob && node.description) return node;
+      }
+    }
+    return null;
+  }
+
+  var GENERIC_DESCRIPTION_SELECTORS = [
+    '[itemprop="description"]',
+    '[class*="job-description" i]',
+    '[class*="jobdescription" i]',
+    '[class*="job_description" i]',
+    '[id*="job-description" i]',
+    '[id*="jobdescription" i]',
+    '[id*="job_description" i]',
+    '[class*="posting-description" i]',
+    '[class*="job-details" i]',
+    '[class*="jobdetails" i]',
+    '[data-testid*="description" i]',
+    '[data-automation*="description" i]',
+    '[data-automation*="jobAd" i]',
+  ];
+
+  JFA.extractGenericJobText = function () {
+    var title = textFrom(document.querySelector('h1')) || document.title;
+
+    var ld = findJobPostingJsonLd();
+    if (ld) {
+      var desc = htmlToText(String(ld.description));
+      if (desc.length >= 200) {
+        var org = ld.hiringOrganization && (ld.hiringOrganization.name || ld.hiringOrganization);
+        var head = [ld.title || title, typeof org === 'string' ? org : ''].filter(Boolean).join(' — ');
+        return (head + '\n\n' + desc).slice(0, 15000);
+      }
+    }
+
+    var bodyLen = ((document.body && document.body.innerText) || '').length || 1;
+    var cands = collectCandidates(GENERIC_DESCRIPTION_SELECTORS)
+      .map(function (el) { return textFrom(el); })
+      .filter(function (t) { return t.length >= 300 && t.length <= bodyLen * 0.7; });
+    if (cands.length) {
+      cands.sort(function (a, b) { return b.length - a.length; });
+      return (title + '\n\n' + cands[0]).slice(0, 15000);
+    }
+    return '';
   };
 
   // ---- registry ------------------------------------------------------------
