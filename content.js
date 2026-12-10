@@ -204,6 +204,11 @@
       return { site: adapter.site, jobId: adapter.getJobId(), jobText: adapter.getJobText() };
     }
 
+    var generic = JFA.extractGenericJobText && JFA.extractGenericJobText();
+    if (generic && generic.length >= 200) {
+      return { site: location.hostname, jobId: location.href.split('#')[0], jobText: generic };
+    }
+
     var root = document.querySelector('main, [role="main"], article') || document.body;
     var text = ((root && root.innerText) || '').trim();
     if (text.length < 200 && document.body) text = document.body.innerText.trim();
