@@ -1,4 +1,4 @@
-# Can I Apply - Job Fit Analyzer
+# Can I Apply
 
 A Chrome extension (Manifest V3) that reads the job posting you're looking at
 and tells you whether you can **actually take the role**  not how well your
