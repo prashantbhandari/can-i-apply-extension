@@ -472,6 +472,164 @@
     return PROMPT_TEMPLATE.split('{{profile}}').join(profileText).split('{{jobText}}').join(job);
   }
 
+  // ---- questions about an analysed posting ----------------------------------
+  // Mirrors the web app's job-chat prompt.
+
+  var CHAT_TEMPLATE = [
+    'You are helping a job seeker understand one specific job posting. They will',
+    'ask questions about it, for example whether the role accepts remote workers',
+    'from their country, what the salary is, or what the interview process looks',
+    'like. Answer the latest question.',
+    '',
+    'CANDIDATE PROFILE:',
+    '{{profile}}',
+    '',
+    'CANDIDATE RESUME:',
+    '{{resumeText}}',
+    '',
+    'JOB POSTING:',
+    '{{jobText}}',
+    '',
+    'EARLIER ANALYSIS OF THIS POSTING:',
+    '{{analysis}}',
+    '',
+    'CONVERSATION SO FAR:',
+    '{{history}}',
+    '',
+    'LATEST QUESTION:',
+    '{{question}}',
+    '',
+    'RULES:',
+    '',
+    '- Base your answer on the job posting. Quote or closely paraphrase the',
+    '  relevant line when it settles the question.',
+    '- When the posting does not say, state that plainly ("The posting doesn\'t',
+    '  say…"), then give your best reading of the available signals (e.g. hiring',
+    '  regions, time-zone requirements, salary currency, mentions of visa',
+    '  sponsorship or employer-of-record) and label it clearly as an inference.',
+    '  Suggest what to ask the recruiter if it matters.',
+    '- Never invent facts about the company, the role, or the candidate.',
+    '- Use the candidate profile and resume when the question is about whether',
+    '  they fit. Do not repeat their details back to them unprompted.',
+    '- Be direct and brief: lead with the answer (yes / no / unclear), then a',
+    '  short explanation. A few sentences is usually enough.',
+    '- Plain text only: no markdown headings, tables or bold text. Short',
+    '  hyphenated lists are fine.',
+  ].join('\n');
+
+  var MAX_CHAT_HISTORY = 12;
+
+  function renderAnalysis(a) {
+    if (!a) return '(not available)';
+    var out = ['Verdict: ' + (a.verdict || 'unknown')];
+    if (a.headline) out.push('Summary: ' + a.headline);
+    (a.dealbreakers || []).forEach(function (d) {
+      if (!d) return;
+      var label = d.severity === 'absolute' ? 'Blocker' : 'Concern';
+      out.push(
+        label + ': ' + (d.issue || '') + (d.evidence ? ' (posting: "' + d.evidence + '")' : '')
+      );
+    });
+    if (a.timezone_note) out.push('Time zone: ' + a.timezone_note);
+    (a.gaps || []).forEach(function (g) {
+      if (g && g.point) out.push('Gap: ' + g.point);
+    });
+    return out.join('\n');
+  }
+
+  function renderHistory(history) {
+    if (!history || !history.length) return '(this is the first question)';
+    return history
+      .slice(-MAX_CHAT_HISTORY)
+      .map(function (m) {
+        return (m.role === 'user' ? 'Candidate: ' : 'Assistant: ') + m.content;
+      })
+      .join('\n\n');
+  }
+
+  function buildChatPrompt(profile, jobText, analysis, history, question, resumeText) {
+    var values = {
+      profile: renderProfile(profile),
+      resumeText: resumeText ? String(resumeText).slice(0, 12000) : '(no resume uploaded)',
+      jobText: String(jobText || '').slice(0, 20000),
+      analysis: renderAnalysis(analysis),
+      history: renderHistory(history),
+      question: String(question || ''),
+    };
+    // One pass, so placeholder-like text inside the posting is left alone.
+    return CHAT_TEMPLATE.replace(/\{\{(\w+)\}\}/g, function (_m, key) {
+      return values[key];
+    });
+  }
+
+  // ---- resume -> profile fields -------------------------------------------
+  // Same instructions as the web app's resume parser.
+
+  var RESUME_TEMPLATE = [
+    'You are extracting structured facts from a candidate\'s resume, to help',
+    'pre-fill a job-fit profile. Only extract what the resume actually states or',
+    'strongly implies — never guess or invent a value. Omit (use null or an empty',
+    'array) anything the resume does not support.',
+    '',
+    'Do NOT extract or infer: work authorization, visa/sponsorship status,',
+    'willingness to relocate, employment type or work-arrangement preferences,',
+    'compensation expectations, notice period, or industries to avoid. Resumes',
+    'do not reliably state these, and getting them wrong is worse than leaving',
+    'them blank.',
+    '',
+    'RESUME TEXT:',
+    '{{resumeText}}',
+    '',
+    'Guidance:',
+    '',
+    '- yearsExperience: estimate total professional experience from the work',
+    '  history\'s date ranges, rounded to the nearest whole year. Null if no',
+    '  dates are given.',
+    '- seniority: infer conservatively from job titles and years of experience.',
+    '  Only set it when the resume\'s own titles clearly support it.',
+    '- targetRoles: the 1-3 most recent or most prominent job titles, as written.',
+    '- primaryStack: the handful of technologies most central to the candidate\'s',
+    '  recent work (languages, frameworks, databases) — not every tool ever',
+    '  mentioned.',
+    '- secondaryTech: other technologies mentioned that are not part of the',
+    '  primary stack.',
+    '- education: the highest level attained. "bachelors" for a bachelor\'s',
+    '  degree, "masters" for a master\'s, "phd" for a doctorate, "bootcamp" for a',
+    '  coding bootcamp with no degree, "none" only when education is explicitly',
+    '  absent from an otherwise detailed resume — otherwise null.',
+    '- country: the country in the candidate\'s contact/location details, if',
+    '  present. Null if no location is given.',
+    '- languages: spoken/written languages explicitly listed with a',
+    '  proficiency, e.g. a "Languages" section. Do not include programming',
+    '  languages here — those belong in primaryStack/secondaryTech.',
+    '',
+    'Respond with ONLY valid JSON, no markdown fences, in this exact shape:',
+    '',
+    '{',
+    '  "experience": {',
+    '    "yearsExperience": number | null,',
+    '    "seniority": "junior" | "mid" | "senior" | "lead" | "staff" | "principal" | null,',
+    '    "targetRoles": ["string"],',
+    '    "primaryStack": ["string"],',
+    '    "secondaryTech": ["string"],',
+    '    "education": "none" | "bootcamp" | "bachelors" | "masters" | "phd" | null',
+    '  },',
+    '  "location": {',
+    '    "country": "string" | null',
+    '  },',
+    '  "languages": [',
+    '    { "language": "string", "proficiency": "native" | "fluent" | "professional" | "conversational" | "basic" }',
+    '  ]',
+    '}',
+  ].join('\n');
+
+  function buildResumePrompt(resumeText) {
+    var text = String(resumeText || '').slice(0, 20000);
+    return RESUME_TEMPLATE.replace('{{resumeText}}', function () { return text; });
+  }
+
+  JFA.buildResumePrompt = buildResumePrompt;
+  JFA.buildChatPrompt = buildChatPrompt;
   JFA.PROMPT_TEMPLATE = PROMPT_TEMPLATE;
   JFA.renderProfile = renderProfile;
   JFA.buildPrompt = buildPrompt;

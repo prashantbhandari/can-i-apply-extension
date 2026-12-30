@@ -83,6 +83,8 @@
     details > .body { padding: 4px 12px 14px; border-top: 1px solid var(--line); }
 
     fieldset { border: 0; padding: 0; margin: 8px 0 0; }
+    #profile-fields { margin: 0; min-width: 0; }
+    #profile-fields:disabled { opacity: .65; }
     .checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
     .checks label,
     .toggle label { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; margin: 0; }
@@ -204,7 +206,7 @@
     <!-- ================= SYNC ================= -->
     <section class="card">
       <h2>Sync with web app</h2>
-      <p class="hint">Optional. Keeps your profile and model settings identical to the Can I Apply web app running on this machine. Your API key is never synced. Leave off to use the extension on its own.</p>
+      <p class="hint">Optional. Uses your profile from the Can I Apply web app, read-only here, and keeps model settings identical on both sides. Your API key is never synced. Leave off to use the extension on its own.</p>
 
       <div class="toggle"><label><input type="checkbox" id="syncEnabled" /> Sync with the web app</label></div>
 
@@ -220,16 +222,32 @@
           <span id="sync-status"></span>
         </div>
         <div id="sync-conflict" hidden style="margin:8px 0 12px;">
-          <span class="hint">Both sides changed. Which copy should win?</span>
+          <span class="hint">The model settings differ. Which copy should win?</span>
           <button type="button" id="sync-use-web">Use the web app's</button>
           <button type="button" id="sync-use-extension">Use this extension's</button>
         </div>
       </div>
     </section>
 
+    <!-- ================= RESUME ================= -->
+    <section class="card" id="resume-card">
+      <h2>Resume</h2>
+      <p class="hint">Optional. Used to fill in your profile and to answer questions about a job. PDF or TXT, up to 5 MB. Only the text is kept, in this browser; it is sent to your model provider on upload, to fill in your profile, and when you ask a question. Nothing in the profile changes until you press Save.</p>
+
+      <input type="file" id="resume-file" accept=".pdf,.txt" />
+      <div id="resume-current" hidden style="margin:10px 0 4px;">
+        <span id="resume-name"></span>
+        <button type="button" id="resume-autofill">Autofill from resume</button>
+        <button type="button" class="ghost" id="resume-remove">Remove</button>
+      </div>
+      <p class="hint" id="resume-status" role="status"></p>
+    </section>
+
     <!-- ================= PROFILE ================= -->
     <section class="card">
       <h2>Your profile</h2>
+      <p class="hint" id="profile-locked" hidden>Sync is on, so your profile is read-only here. <a id="profile-web-link" target="_blank" rel="noopener">Edit it in the web app</a>, then press "Sync now". Resume upload is off; the web app's resume is not synced yet.</p>
+      <fieldset id="profile-fields">
 
       <label>Completeness <span id="completeness-pct">0%</span></label>
       <div class="meter"><i id="completeness-bar"></i></div>
@@ -424,6 +442,7 @@
           <textarea id="additionalNotes"></textarea>
         </div>
       </details>
+      </fieldset>
     </section>
   </div>
 
@@ -436,6 +455,7 @@
 
   <script src="profile.js"></script>
   <script src="sync.js"></script>
+  <script src="resume.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

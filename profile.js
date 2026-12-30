@@ -259,13 +259,24 @@
   // Storage helpers (promise-based chrome.storage.local)
   // ---------------------------------------------------------------------------
 
+  // With sync on, the web app owns the profile and resume: sync.js mirrors
+  // them into their own keys, leaving the extension's copies untouched.
+  var WEB_PROFILE_KEY = 'webProfile';
+  var WEB_RESUME_KEY = 'webResume';
+
+  function isSyncOn(config) {
+    return !!(config && config.enabled && config.token);
+  }
+
   function loadAll() {
     return chrome.storage.local
-      .get([STORAGE_KEYS.settings, STORAGE_KEYS.profile])
+      .get([STORAGE_KEYS.settings, STORAGE_KEYS.profile, WEB_PROFILE_KEY, 'syncConfig'])
       .then(function (raw) {
+        // Until the web app has been reached once, fall back to the local copy.
+        var web = isSyncOn(raw.syncConfig) && raw[WEB_PROFILE_KEY];
         return {
           settings: mergeSettings(raw[STORAGE_KEYS.settings]),
-          profile: mergeProfile(raw[STORAGE_KEYS.profile]),
+          profile: mergeProfile(web || raw[STORAGE_KEYS.profile]),
         };
       });
   }
@@ -290,18 +301,83 @@
     });
   }
 
-  function saveProfile(profile, opts) {
+  function saveProfile(profile) {
     var obj = {};
     obj[STORAGE_KEYS.profile] = mergeProfile(profile);
-    return chrome.storage.local.set(obj).then(function () {
-      return opts && opts.fromSync ? undefined : markDirty('profile');
-    });
+    return chrome.storage.local.set(obj);
   }
 
   // ---------------------------------------------------------------------------
   // Exports
   // ---------------------------------------------------------------------------
 
+  // ---- resume -------------------------------------------------------------
+  // { filename, text } or null. Text only; the file is not kept.
+
+  var RESUME_KEY = 'resume';
+  var MAX_RESUME_CHARS = 20000;
+
+  function loadResume() {
+    return chrome.storage.local.get([RESUME_KEY, WEB_RESUME_KEY, 'syncConfig']).then(function (raw) {
+      return raw[isSyncOn(raw.syncConfig) ? WEB_RESUME_KEY : RESUME_KEY] || null;
+    });
+  }
+
+  function saveResume(filename, text) {
+    var obj = {};
+    obj[RESUME_KEY] = { filename: filename, text: String(text).slice(0, MAX_RESUME_CHARS) };
+    return chrome.storage.local.set(obj).then(function () { return obj[RESUME_KEY]; });
+  }
+
+  function removeResume() {
+    return chrome.storage.local.remove(RESUME_KEY);
+  }
+
+  // Lay what a model read from a resume over a profile. Only facts a resume
+  // can state are taken (never work authorization or preferences), and only
+  // non-empty, valid values replace what is already there.
+  function overlayResume(profile, found) {
+    var out = mergeProfile(profile);
+    found = isPlainObject(found) ? found : {};
+    var exp = isPlainObject(found.experience) ? found.experience : {};
+    var loc = isPlainObject(found.location) ? found.location : {};
+
+    function text(v) {
+      return typeof v === 'string' ? v.trim() : '';
+    }
+
+    if (typeof exp.yearsExperience === 'number' && exp.yearsExperience >= 0) {
+      out.experience.yearsExperience = Math.round(exp.yearsExperience);
+    }
+    ['seniority', 'education'].forEach(function (key) {
+      if (ENUMS[key].indexOf(exp[key]) >= 0) out.experience[key] = exp[key];
+    });
+    ['targetRoles', 'primaryStack', 'secondaryTech'].forEach(function (key) {
+      var list = Array.isArray(exp[key]) ? exp[key].map(text).filter(Boolean) : [];
+      if (list.length) out.experience[key] = list;
+    });
+    if (text(loc.country)) out.location.country = text(loc.country);
+
+    var langs = (Array.isArray(found.languages) ? found.languages : [])
+      .filter(function (l) { return l && text(l.language); })
+      .map(function (l) {
+        return {
+          language: text(l.language),
+          proficiency: ENUMS.proficiency.indexOf(l.proficiency) >= 0 ? l.proficiency : 'professional',
+        };
+      });
+    if (langs.length) out.languages = langs;
+
+    return out;
+  }
+
+  JFA.isSyncOn = isSyncOn;
+  JFA.WEB_PROFILE_KEY = WEB_PROFILE_KEY;
+  JFA.WEB_RESUME_KEY = WEB_RESUME_KEY;
+  JFA.loadResume = loadResume;
+  JFA.saveResume = saveResume;
+  JFA.removeResume = removeResume;
+  JFA.overlayResume = overlayResume;
   JFA.STORAGE_KEYS = STORAGE_KEYS;
   JFA.SYNC_META_KEY = SYNC_META_KEY;
   JFA.PROVIDERS = PROVIDERS;

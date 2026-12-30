@@ -417,13 +417,43 @@
   // Save + test
   // -------------------------------------------------------------------------
 
+  // True while sync is on: the form shows the web app's profile and must
+  // never be written into the extension's own.
+  var locked = false;
+
+  function applySyncMode() {
+    return JFA.sync.getConfig().then(function (config) {
+      locked = JFA.isSyncOn(config);
+      $('#profile-fields').disabled = locked;
+      $('#profile-locked').hidden = !locked;
+      $('#resume-card').hidden = locked;
+      $('#profile-web-link').href = config.baseUrl + '/profile';
+    });
+  }
+
+  // Refill the form from whichever profile applies, and lock or unlock it.
+  // keepSettings leaves the provider fields alone, so unsaved edits survive.
+  function reloadForm(keepSettings) {
+    return Promise.all([JFA.loadAll(), applySyncMode()]).then(function (loaded) {
+      if (keepSettings !== true) populateSettings(loaded[0].settings);
+      populateProfile(loaded[0].profile);
+      recompute();
+    });
+  }
+
+  function saveOwnProfile() {
+    return locked ? Promise.resolve() : JFA.saveProfile(collectProfile());
+  }
+
   function onSave() {
     var settings = collectSettings();
-    var profile = collectProfile();
-    Promise.all([JFA.saveSettings(settings), JFA.saveProfile(profile), JFA.sync.saveConfig(collectSyncConfig())])
+    Promise.all([JFA.saveSettings(settings), saveOwnProfile(), JFA.sync.saveConfig(collectSyncConfig())])
       .then(function () { return runSync(); })
       .then(function (synced) {
-        var v = JFA.validateProfile(profile);
+        return reloadForm().then(function () { return synced; });
+      })
+      .then(function (synced) {
+        var v = JFA.validateProfile(collectProfile());
         var status = $('#status');
         var syncNote = synced && synced.status === 'ok' ? ' Synced with the web app.' : '';
         if (v.ok) {
@@ -433,7 +463,6 @@
           status.textContent = 'Saved — but ' + v.errors.length + ' required field(s) still missing.' + syncNote;
           status.className = 'err';
         }
-        recompute();
         setTimeout(function () { status.textContent = ''; status.className = ''; }, 4000);
       })
       .catch(function (err) {
@@ -481,14 +510,7 @@
         out.style.color = 'var(--ok)';
       }
 
-      var pulled = result.results && (result.results.profile === 'pulled' || result.results.settings === 'pulled');
-      if (!pulled) return result;
-      return JFA.loadAll().then(function (data) {
-        populateSettings(data.settings);
-        populateProfile(data.profile);
-        recompute();
-        return result;
-      });
+      return result;
     });
   }
 
@@ -496,7 +518,14 @@
     var out = $('#sync-status');
     out.textContent = 'Syncing…';
     out.style.color = '';
-    JFA.sync.saveConfig(collectSyncConfig()).then(function () { return runSync(); });
+    // Keep unsaved edits to the local profile before the web copy replaces them.
+    saveOwnProfile()
+      .then(function () { return JFA.sync.saveConfig(collectSyncConfig()); })
+      .then(function () { return runSync(); })
+      .then(function (result) {
+        var pulled = result.results && result.results.settings === 'pulled';
+        return reloadForm(!pulled);
+      });
   }
 
   function onSyncResolve(prefer) {
@@ -506,9 +535,65 @@
     // Settle the conflict from what's stored, so save the form first when
     // this extension's copy is the one that should win.
     var ready = prefer === 'extension'
-      ? Promise.all([JFA.saveSettings(collectSettings()), JFA.saveProfile(collectProfile())])
+      ? JFA.saveSettings(collectSettings())
       : Promise.resolve();
-    ready.then(function () { return runSync({ prefer: prefer }); });
+    ready.then(function () { return runSync({ prefer: prefer }); }).then(reloadForm);
+  }
+
+  // -------------------------------------------------------------------------
+  // Resume
+  // -------------------------------------------------------------------------
+
+  var resume = null;
+
+  function resumeStatus(message, isError) {
+    var out = $('#resume-status');
+    out.textContent = message;
+    out.style.color = isError ? 'var(--err)' : '';
+  }
+
+  function showResume(next) {
+    resume = next;
+    $('#resume-current').hidden = !resume;
+    $('#resume-name').textContent = resume ? resume.filename : '';
+  }
+
+  function onResumeFile(e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    resumeStatus('Reading…');
+    JFA.readResume(file)
+      .then(function (text) { return JFA.saveResume(file.name, text); })
+      .then(function (saved) {
+        showResume(saved);
+        return onResumeAutofill();
+      })
+      .catch(function (err) { resumeStatus(err.message, true); })
+      // Lets the same file be picked again.
+      .then(function () { e.target.value = ''; });
+  }
+
+  function onResumeRemove() {
+    JFA.removeResume().then(function () {
+      showResume(null);
+      resumeStatus('Resume removed.');
+    });
+  }
+
+  function onResumeAutofill() {
+    var btn = $('#resume-autofill');
+    btn.disabled = true;
+    resumeStatus('Resume saved. Filling in your profile…');
+    return chrome.runtime
+      .sendMessage({ type: 'parseResume', text: resume.text, settings: collectSettings() })
+      .then(function (res) {
+        if (!res || !res.ok) throw new Error((res && res.error) || 'No reply.');
+        populateProfile(JFA.overlayResume(collectProfile(), res.fields));
+        recompute();
+        resumeStatus('Filled in from your resume. Review the fields below, then Save.');
+      })
+      .catch(function (err) { resumeStatus('Resume saved, but could not autofill. ' + err.message, true); })
+      .then(function () { btn.disabled = false; });
   }
 
   function onTest() {
@@ -540,7 +625,13 @@
     buildForm();
     $('#syncEnabled').addEventListener('change', function (e) {
       $('#sync-fields').hidden = !e.target.checked;
+      // Takes effect at once, so the resume field and profile lock follow it.
+      onSyncNow();
     });
+    $('#resume-file').addEventListener('change', onResumeFile);
+    $('#resume-autofill').addEventListener('click', onResumeAutofill);
+    $('#resume-remove').addEventListener('click', onResumeRemove);
+    JFA.loadResume().then(showResume);
     $('#sync-now').addEventListener('click', onSyncNow);
     $('#sync-use-web').addEventListener('click', function () { onSyncResolve('web'); });
     $('#sync-use-extension').addEventListener('click', function () { onSyncResolve('extension'); });
@@ -548,13 +639,7 @@
     JFA.sync.getConfig().then(function (config) {
       populateSyncConfig(config);
       return runSync();
-    }).then(function () {
-      return JFA.loadAll();
-    }).then(function (data) {
-      populateSettings(data.settings);
-      populateProfile(data.profile);
-      recompute();
-    });
+    }).then(reloadForm);
   }
 
   if (document.readyState === 'loading') {

@@ -83,9 +83,71 @@
     }, btn);
   }
 
+  // Questions and answers per posting, kept only in this page's memory, so
+  // closing the modal or re-analysing doesn't lose them.
+  var threads = new Map();
+
+  function chatFor(analysis, jobText) {
+    var thread = threads.get(jobText);
+    if (!thread) {
+      thread = { messages: [], pending: '', draft: '', error: '', onChange: null };
+      threads.set(jobText, thread);
+    }
+
+    function changed() {
+      if (thread.onChange) thread.onChange();
+    }
+
+    function ask(question) {
+      if (thread.pending) return;
+      thread.pending = question;
+      thread.draft = '';
+      thread.error = '';
+      changed();
+
+      new Promise(function (resolve) {
+        resolve(
+          chrome.runtime.sendMessage({
+            type: 'askQuestion',
+            payload: {
+              jobText: jobText,
+              analysis: analysis,
+              history: thread.messages,
+              question: question,
+            },
+          })
+        );
+      })
+        .then(function (res) {
+          if (!res || !res.ok) throw new Error((res && res.error) || 'No reply.');
+          thread.messages.push(
+            { role: 'user', content: question },
+            { role: 'assistant', content: res.answer }
+          );
+        })
+        .catch(function (err) {
+          // Put the question back so it can be re-sent.
+          thread.draft = question;
+          thread.error = /context invalidated|reading 'sendMessage'/i.test(err.message)
+            ? 'The extension was updated or reloaded. Refresh this page and try again.'
+            : 'Could not get an answer. ' + err.message;
+        })
+        .then(function () {
+          thread.pending = '';
+          changed();
+        });
+    }
+
+    return { thread: thread, ask: ask };
+  }
+
   // Draw the result; offer "Save to web app" only when sync is switched on.
   function showResult(res, input, jobText) {
-    var meta = { cached: !!res.cached, cachedAt: res.cachedAt };
+    var meta = {
+      cached: !!res.cached,
+      cachedAt: res.cachedAt,
+      chat: chatFor(res.analysis, jobText),
+    };
 
     chrome.storage.local
       .get('syncConfig')
