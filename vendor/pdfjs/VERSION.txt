@@ -1,0 +1,4 @@
+pdf.js 6.5.438 (legacy build), Apache-2.0, see LICENSE.
+Unmodified files from pdfjs-6.5.438-legacy-dist.zip:
+https://github.com/mozilla/pdf.js/releases/tag/v6.5.438
+Used by resume.js on the options page only.

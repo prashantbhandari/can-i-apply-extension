@@ -72,6 +72,24 @@ chrome.runtime.onMessage.addListener(function (msg, _sender, sendResponse) {
     return true; // async response
   }
 
+  if (msg.type === 'askQuestion') {
+    handleQuestion(msg.payload)
+      .then(sendResponse)
+      .catch(function (err) {
+        sendResponse({ ok: false, error: errStr(err) });
+      });
+    return true;
+  }
+
+  if (msg.type === 'parseResume') {
+    handleParseResume(msg.text, msg.settings)
+      .then(sendResponse)
+      .catch(function (err) {
+        sendResponse({ ok: false, error: errStr(err) });
+      });
+    return true;
+  }
+
   if (msg.type === 'saveAnalysis') {
     JFA.loadAll()
       .then(function (cfg) {
@@ -240,6 +258,50 @@ function handleAnalyze(payload) {
           };
         });
       });
+    });
+  });
+}
+
+// One question about an analysed posting. Nothing is stored or synced: the
+// content script holds the conversation and sends it along each time.
+function handleQuestion(payload) {
+  payload = payload || {};
+  return Promise.all([JFA.loadAll(), JFA.loadResume()]).then(function (loaded) {
+    var cfg = loaded[0];
+    var resume = loaded[1];
+    var settings = cfg.settings;
+    if (!settings.apiKey) {
+      return { ok: false, error: 'No API key set. Open the extension options and add one.' };
+    }
+
+    var promptText = JFA.buildChatPrompt(
+      cfg.profile,
+      payload.jobText,
+      payload.analysis,
+      payload.history,
+      payload.question,
+      resume && resume.text
+    );
+
+    return callModel(promptText, settings, { json: false }).then(function (r) {
+      var answer = String(r.content || '').trim();
+      if (!answer) return { ok: false, error: 'The model returned an empty reply.' };
+      return { ok: true, answer: answer };
+    });
+  });
+}
+
+// Read profile fields out of resume text. The options page decides what to
+// do with them; nothing is saved here.
+function handleParseResume(text, settingsOverride) {
+  return JFA.loadAll().then(function (cfg) {
+    var settings = Object.assign({}, cfg.settings, settingsOverride || {});
+    if (!settings.apiKey) return { ok: false, error: 'No API key set.' };
+
+    return callModel(JFA.buildResumePrompt(text), settings, { json: true }).then(function (r) {
+      var parsed = JFA.parseModelJson(r.content);
+      if (!parsed.ok) return { ok: false, error: 'The model did not return valid JSON.' };
+      return { ok: true, fields: parsed.value };
     });
   });
 }

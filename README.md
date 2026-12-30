@@ -51,6 +51,14 @@ Alongside the verdict:
   interview processes).
 - **Matches / Gaps**  collapsed by default; skills fit is secondary here.
 
+### Ask about the job
+
+Below the result you can ask quick questions about the posting ("What is the
+salary range?"). Answers use the posting, your profile, your resume if you
+uploaded one, and the analysis. The
+conversation is kept only in the open page: it is not saved, synced or sent to
+the web app, and is gone on reload.
+
 ---
 
 ## How it works
@@ -118,6 +126,21 @@ Open the extension's **Options** page (right-click the toolbar icon →
 - For **OpenAI-compatible**, choose a **Preset** to fill the base URL (it
   stays editable for self-hosted endpoints).
 - Click **Test connection** to confirm the key works.
+
+### Resume (optional)
+
+Upload a PDF or TXT resume on the Options page. It fills in experience, stack,
+country and languages for you to review and save (**Autofill from resume** runs
+it again); it never guesses work authorization or preferences. Questions about a job also
+use the resume text. Only the text is stored (`chrome.storage.local`), and it
+goes to your model provider on upload and when you ask a question.
+
+### Sync with the web app (optional)
+
+With sync on, the profile comes from the web app and is read-only in the
+extension, and resume upload is hidden. The extension never sends its profile
+to the web app. Your own local profile and resume are kept and come back when
+you turn sync off. Model settings still sync both ways.
 
 ### 2. Your profile
 
@@ -201,6 +224,7 @@ No build step, no bundler, no npm. Plain ES5-ish vanilla JS, loadable via
 | `prompt.js` | renders the profile into prose, builds the analysis prompt |
 | `profile.js` | profile + settings schema, defaults, validation, storage |
 | `cache.js` | `chrome.storage.local` caching by job ID, 30-day TTL |
+| `resume.js` | reads an uploaded PDF/TXT resume (PDF via `vendor/pdfjs`) |
 | `adapters.js` | per-site text extraction (Greenhouse, Workable, LinkedIn, Seek) |
 | `content.js` | button injection, modal mount, adapter dispatch |
 | `modal.js` / `modal.css.js` | shadow-DOM modal rendering |

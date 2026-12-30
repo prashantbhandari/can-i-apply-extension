@@ -1,11 +1,12 @@
-// sync.js — optional two-way sync of the profile and model settings with
-// the Can I Apply web app (the Laravel app's /api/sync endpoints).
+// sync.js — optional sync with the Can I Apply web app (the Laravel app's
+// /api/sync endpoints). The profile is only ever read from the web app;
+// model settings sync both ways.
 //
 // Off unless the user turns it on in the options page; the extension works
 // standalone without it. The API key is never sent or received — only
 // provider, model, preset and base URL travel with the settings.
 //
-// Per resource we track { dirty, remoteAt }: `dirty` = edited locally since
+// For settings we track { dirty, remoteAt }: `dirty` = edited locally since
 // the last sync, `remoteAt` = the web app's updatedAt at the last sync.
 // Only one side changed → copy it across. Both changed (or two different
 // copies that were never synced) → conflict, and the user picks a side.
@@ -36,7 +37,15 @@
       baseUrl: String(config.baseUrl || '').trim(),
       token: String(config.token || '').trim(),
     };
-    return chrome.storage.local.set(obj);
+    var next = obj[CONFIG_KEY];
+    return getConfig()
+      .then(function (previous) {
+        // Another server or account: what was mirrored no longer applies.
+        var moved = previous.token !== next.token ||
+          previous.baseUrl !== (next.baseUrl || 'http://localhost:8080').replace(/\/+$/, '');
+        if (moved) return chrome.storage.local.remove([JFA.WEB_PROFILE_KEY, JFA.WEB_RESUME_KEY]);
+      })
+      .then(function () { return chrome.storage.local.set(obj); });
   }
 
   function request(config, method, path, body) {
@@ -79,14 +88,6 @@
 
   // What each resource looks like on the wire and in storage.
   var RESOURCES = {
-    profile: {
-      storageKey: JFA.STORAGE_KEYS.profile,
-      normalise: function (stored) { return JFA.mergeProfile(stored); },
-      view: function (p) { return JFA.mergeProfile(p); },
-      toRemote: function (p) { return JFA.mergeProfile(p); },
-      fromRemote: function (remote) { return JFA.mergeProfile(remote); },
-      save: function (p) { return JFA.saveProfile(p, { fromSync: true }); },
-    },
     settings: {
       storageKey: JFA.STORAGE_KEYS.settings,
       normalise: function (stored) { return JFA.mergeSettings(stored); },
@@ -121,6 +122,21 @@
       var obj = {};
       obj[JFA.SYNC_META_KEY] = meta;
       return chrome.storage.local.set(obj);
+    });
+  }
+
+  // Copy the web app's profile into its mirror. Nothing is ever sent back.
+  function pullProfile(config) {
+    return Promise.all([
+      chrome.storage.local.get(JFA.WEB_PROFILE_KEY),
+      request(config, 'GET', 'profile'),
+    ]).then(function (parts) {
+      var current = parts[0][JFA.WEB_PROFILE_KEY];
+      var next = JFA.mergeProfile(parts[1].data);
+      if (current && stable(JFA.mergeProfile(current)) === stable(next)) return 'same';
+      var obj = {};
+      obj[JFA.WEB_PROFILE_KEY] = next;
+      return chrome.storage.local.set(obj).then(function () { return 'pulled'; });
     });
   }
 
@@ -180,11 +196,11 @@
     return getConfig().then(function (config) {
       if (!config.enabled || !config.token) return { status: 'off' };
 
-      return syncOne(config, 'profile', prefer)
+      return pullProfile(config)
         .then(function (profile) {
           return syncOne(config, 'settings', prefer).then(function (settings) {
             var results = { profile: profile, settings: settings };
-            var conflict = profile === 'conflict' || settings === 'conflict';
+            var conflict = settings === 'conflict';
             return { status: conflict ? 'conflict' : 'ok', results: results };
           });
         })

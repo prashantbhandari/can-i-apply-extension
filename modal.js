@@ -39,6 +39,12 @@
     state.host = host;
     state.root = root;
 
+    // Keystrokes typed in the question box must not reach the host page's
+    // shortcuts, which see only our host <div> and so don't know it's a field.
+    ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+      host.addEventListener(type, function (e) { e.stopPropagation(); });
+    });
+
     root.addEventListener('click', function (e) {
       var t = e.target;
       if (!t || !t.classList) return;
@@ -85,6 +91,88 @@
     wrap.appendChild(btn);
     wrap.appendChild(msg);
     return wrap;
+  }
+
+  var SUGGESTIONS = [
+    'Does it accept remote developers from my country?',
+    'What is the salary range?',
+    'Do they sponsor visas or use an employer of record?',
+    'What time-zone overlap do they expect?',
+  ];
+
+  // "Ask about this job". `chat` is { thread, ask(question) } from content.js.
+  function chatSection(chat) {
+    var thread = chat.thread;
+    var sec = section('Ask about this job', 'jfa-chat');
+
+    var log = h('div', 'jfa-chat-log');
+    log.setAttribute('aria-live', 'polite');
+    var chips = h('div', 'jfa-chat-chips');
+    var error = h('div', 'jfa-chat-error');
+    error.setAttribute('role', 'alert');
+
+    var form = h('form', 'jfa-chat-form');
+    var input = h('textarea', 'jfa-chat-input');
+    input.rows = 2;
+    input.maxLength = 2000;
+    input.placeholder = 'Ask a quick question about this posting';
+    input.setAttribute('aria-label', 'Your question about this job');
+    var send = h('button', 'jfa-chat-send', 'Ask');
+    send.type = 'submit';
+    form.appendChild(input);
+    form.appendChild(send);
+
+    function submit(question) {
+      question = (question || '').trim();
+      if (question) chat.ask(question);
+    }
+
+    SUGGESTIONS.forEach(function (s) {
+      var chip = h('button', 'jfa-chat-chip', s);
+      chip.type = 'button';
+      chip.addEventListener('click', function () { submit(s); });
+      chips.appendChild(chip);
+    });
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      submit(input.value);
+    });
+    input.addEventListener('input', function () { thread.draft = input.value; });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submit(input.value);
+      }
+    });
+
+    function bubble(role, text) {
+      log.appendChild(h('div', 'jfa-chat-msg jfa-chat-msg--' + role, text));
+    }
+
+    function draw() {
+      log.innerHTML = '';
+      thread.messages.forEach(function (m) { bubble(m.role, m.content); });
+      if (thread.pending) {
+        bubble('user', thread.pending);
+        bubble('assistant', 'Thinking…');
+      }
+      log.style.display = log.firstChild ? '' : 'none';
+      chips.style.display = log.firstChild ? 'none' : '';
+      error.textContent = thread.error;
+      input.value = thread.draft;
+      send.disabled = !!thread.pending;
+      log.scrollTop = log.scrollHeight;
+    }
+
+    thread.onChange = draw;
+    draw();
+
+    sec.appendChild(log);
+    sec.appendChild(chips);
+    sec.appendChild(form);
+    sec.appendChild(error);
+    return sec;
   }
 
   function shell(bodyNode) {
@@ -275,7 +363,13 @@
       );
     }
 
+    if (meta.chat) body.appendChild(chatSection(meta.chat));
+
     render(body);
+
+    // scrollHeight is only known once the thread is in the document.
+    var log = state.root.querySelector('.jfa-chat-log');
+    if (log) log.scrollTop = log.scrollHeight;
   }
 
   function renderError(msg, raw) {
