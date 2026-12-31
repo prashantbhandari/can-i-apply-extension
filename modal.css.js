@@ -93,7 +93,7 @@
 
     '.jfa-cachednote { margin: 16px 22px 0; font-size: 12px; color: #9ca3af; }',
 
-    '.jfa-chat { padding-top: 18px; }',
+    '.jfa-chat-panel { padding: 4px 12px 12px; }',
     '.jfa-chat-log { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }',
     '.jfa-chat-msg { max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }',
     '.jfa-chat-msg--user { align-self: flex-end; background: #2563eb; color: #fff; }',

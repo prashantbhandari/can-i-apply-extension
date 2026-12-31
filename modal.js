@@ -103,7 +103,11 @@
   // "Ask about this job". `chat` is { thread, ask(question) } from content.js.
   function chatSection(chat) {
     var thread = chat.thread;
-    var sec = section('Ask about this job', 'jfa-chat');
+    // A <details> like Matches and Gaps, so it starts collapsed.
+    var sec = h('div', 'jfa-more jfa-chat');
+    var details = document.createElement('details');
+    details.appendChild(h('summary', null, 'Ask about this job'));
+    var panel = h('div', 'jfa-chat-panel');
 
     var log = h('div', 'jfa-chat-log');
     log.setAttribute('aria-live', 'polite');
@@ -168,10 +172,17 @@
     thread.onChange = draw;
     draw();
 
-    sec.appendChild(log);
-    sec.appendChild(chips);
-    sec.appendChild(form);
-    sec.appendChild(error);
+    // A closed panel has no height, so the log can only be scrolled once open.
+    details.addEventListener('toggle', function () {
+      log.scrollTop = log.scrollHeight;
+    });
+
+    panel.appendChild(log);
+    panel.appendChild(chips);
+    panel.appendChild(form);
+    panel.appendChild(error);
+    details.appendChild(panel);
+    sec.appendChild(details);
     return sec;
   }
 
@@ -366,10 +377,6 @@
     if (meta.chat) body.appendChild(chatSection(meta.chat));
 
     render(body);
-
-    // scrollHeight is only known once the thread is in the document.
-    var log = state.root.querySelector('.jfa-chat-log');
-    if (log) log.scrollTop = log.scrollHeight;
   }
 
   function renderError(msg, raw) {
